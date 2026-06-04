@@ -4,7 +4,7 @@ import { filterMessages } from "../utils/filterUtils";
 import JsonViewer from "./JsonViewer";
 import useNewMessageHighlight from "../hooks/useNewMessageHighlight";
 import { addFromMessageList } from "../utils/globalFavorites";
-import { Ban, Search, Settings, CircleX } from "lucide-react";
+import { Ban, Search, Settings, CircleX, Download } from "lucide-react";
 import { t } from "../utils/i18n.js";
 import CheeseIcon from "../Icons/cheese.jsx";
 import ProtobufIcon from "../Icons/Protobuf.jsx";
@@ -76,6 +76,7 @@ const MessageDetails = ({
   const [copiedMessageKey, setCopiedMessageKey] = useState(null); // Copied message key
   const [sortOrder, setSortOrder] = useState("desc"); // 'asc' | 'desc' time sorting
   const [hoveredMessageKey, setHoveredMessageKey] = useState(null); // Hovered message key
+  const [selectedMessageIds, setSelectedMessageIds] = useState(() => new Set()); // Multi-selected message ids for export
 
   
   // Use new message highlight hook
@@ -87,6 +88,7 @@ const MessageDetails = ({
   // Reset selected message when connection switches, close detail panel, clear new message highlights
   useEffect(() => {
     setSelectedMessageKey(null);
+    setSelectedMessageIds(new Set());
     clearHighlights();
   }, [selectedConnectionId, clearHighlights]);
 
@@ -314,7 +316,85 @@ const MessageDetails = ({
     if (!connection || !onClearMessages) return;
     onClearMessages(connection.id);
     setSelectedMessageKey(null);
+    setSelectedMessageIds(new Set());
     clearHighlights(); // Clear any remaining highlights
+  };
+
+  // Toggle a single row selection (used by checkbox)
+  const handleToggleSelectMessage = (messageId, e) => {
+    if (e) e.stopPropagation();
+    setSelectedMessageIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(messageId)) {
+        next.delete(messageId);
+      } else {
+        next.add(messageId);
+      }
+      return next;
+    });
+  };
+
+  // Toggle select-all over the currently visible (filtered & sorted) messages
+  const handleToggleSelectAllVisible = (visibleIds, allSelected, e) => {
+    if (e) e.stopPropagation();
+    setSelectedMessageIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  // Export selected messages as a JSON file
+  const handleExportSelectedMessages = () => {
+    if (!connection || selectedMessageIds.size === 0) return;
+
+    const selectedMessages = (connection.messages || [])
+      .filter((m) => selectedMessageIds.has(m.messageId))
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map((m) => ({
+        messageId: m.messageId,
+        direction: m.direction,
+        type: m.type,
+        timestamp: m.timestamp,
+        timestampISO: new Date(m.timestamp).toISOString(),
+        data: m.data,
+        ...(m.simulated ? { simulated: true } : {}),
+        ...(m.blocked ? { blocked: true } : {}),
+        ...(m.reason ? { reason: m.reason } : {}),
+        ...(m.isProtobuf ? { isProtobuf: true } : {}),
+        ...(m.protobufDecoded ? { protobufDecoded: m.protobufDecoded } : {}),
+        ...(m.protobufError ? { protobufError: m.protobufError } : {}),
+      }));
+
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      connectionUrl: connection.url || "",
+      count: selectedMessages.length,
+      messages: selectedMessages,
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const fileName = `ws-messages_${now.getFullYear()}-${pad(
+      now.getMonth() + 1
+    )}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(
+      now.getMinutes()
+    )}-${pad(now.getSeconds())}.json`;
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const getSelectedMessage = () => {
@@ -437,6 +517,17 @@ const MessageDetails = ({
               <span className="checkbox-label">{t("messageDetails.controls.invert")}</span>
             </label>
             <button
+              className="export-messages-btn"
+              onClick={handleExportSelectedMessages}
+              disabled={selectedMessageIds.size === 0}
+              title={t("messageDetails.controls.exportSelected")}
+            >
+              <Download size={14} />
+              {selectedMessageIds.size > 0 && (
+                <span className="export-badge">{selectedMessageIds.size}</span>
+              )}
+            </button>
+            <button
               className="clear-messages-btn"
               onClick={handleClearMessagesList}
               disabled={!connection || !connection.messages || connection.messages.length === 0}
@@ -464,6 +555,41 @@ const MessageDetails = ({
                 <table className="ws-messages-table">
                   <thead>
                     <tr>
+                      <th className="col-select">
+                        {(() => {
+                          const visibleIds = sortedMessages.map((m) => m.messageId);
+                          const allSelected =
+                            visibleIds.length > 0 &&
+                            visibleIds.every((id) => selectedMessageIds.has(id));
+                          const someSelected =
+                            !allSelected &&
+                            visibleIds.some((id) => selectedMessageIds.has(id));
+                          return (
+                            <label
+                              className="row-select-checkbox header"
+                              onClick={(e) => e.stopPropagation()}
+                              title={t(
+                                allSelected
+                                  ? "messageDetails.controls.deselectAll"
+                                  : "messageDetails.controls.selectAll"
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={allSelected}
+                                ref={(el) => {
+                                  if (el) el.indeterminate = someSelected;
+                                }}
+                                disabled={visibleIds.length === 0}
+                                onChange={(e) =>
+                                  handleToggleSelectAllVisible(visibleIds, allSelected, e)
+                                }
+                              />
+                              <span className="checkmark"></span>
+                            </label>
+                          );
+                        })()}
+                      </th>
                       <th className="col-data">{t("messageDetails.table.data")}</th>
                       <th className="col-length">{t("messageDetails.table.length")}</th>
                       <th className="col-time" onClick={handleSortToggle} style={{ cursor: "pointer" }}>
@@ -475,6 +601,7 @@ const MessageDetails = ({
                     {sortedMessages.map((message, index) => {
                       const messageKey = message.messageId;
                       const isSelected = selectedMessageKey === messageKey;
+                      const isChecked = selectedMessageIds.has(messageKey);
                       const isNewMsg = isNewMessage(messageKey);
                       const isHovered = hoveredMessageKey === messageKey;
                       return (
@@ -483,13 +610,32 @@ const MessageDetails = ({
                           data-message-id={messageKey}
                           className={`message-row ${message.direction} ${message.simulated ? "simulated" : ""} ${
                             message.blocked ? "blocked" : ""
-                          } ${isSelected ? "selected" : ""} ${isNewMsg ? "new-message" : ""} ${
+                          } ${isSelected ? "selected" : ""} ${isChecked ? "checked" : ""} ${isNewMsg ? "new-message" : ""} ${
                             isHovered ? "hovered" : ""
                           }`}
                           onClick={() => handleMessageClick(messageKey)}
                           onMouseEnter={() => setHoveredMessageKey(messageKey)}
                           onMouseLeave={() => setHoveredMessageKey(null)}
                         >
+                          <td
+                            className="col-select"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <label
+                              className="row-select-checkbox"
+                              onClick={(e) => e.stopPropagation()}
+                              title={t("messageDetails.controls.selectMessage")}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) =>
+                                  handleToggleSelectMessage(messageKey, e)
+                                }
+                              />
+                              <span className="checkmark"></span>
+                            </label>
+                          </td>
                           <td className="col-data">
                             <div className="data-cell-wrapper">{renderDataCell(message)}</div>
                           </td>

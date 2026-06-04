@@ -304,6 +304,53 @@
   cursor: not-allowed;
 }
 
+/* Export selected messages button */
+.export-messages-btn {
+  position: relative;
+  padding: 2px 3px;
+  border: none;
+  border-radius: 2px;
+  background-color: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  transition: all 0.2s;
+  white-space: nowrap;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  box-sizing: border-box;
+}
+
+.export-messages-btn:hover:not(:disabled) {
+  background-color: var(--bg-secondary);
+  color: var(--accent-color);
+}
+
+.export-messages-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.export-messages-btn .export-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background-color: var(--accent-color);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* 原生表格样式 */
 .messages-table-container {
   flex: 1;
@@ -335,6 +382,103 @@
 
 .ws-messages-table th.col-data {
   width: auto;
+}
+
+.ws-messages-table th.col-select,
+.ws-messages-table td.col-select {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.ws-messages-table td.col-select {
+  cursor: default;
+}
+
+/* Row select checkbox (reuse invert-checkbox visual style) */
+.row-select-checkbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+}
+
+.row-select-checkbox input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+  height: 0;
+  width: 0;
+}
+
+.row-select-checkbox .checkmark {
+  position: relative;
+  height: 12px;
+  width: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 2px;
+  background-color: var(--bg-primary);
+  transition: all 0.2s;
+}
+
+.row-select-checkbox:hover .checkmark {
+  border-color: var(--accent-color);
+}
+
+.row-select-checkbox input:checked ~ .checkmark {
+  background-color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.row-select-checkbox .checkmark:after {
+  content: "";
+  position: absolute;
+  display: none;
+  left: 3px;
+  top: 1px;
+  width: 4px;
+  height: 7px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.row-select-checkbox input:checked ~ .checkmark:after {
+  display: block;
+}
+
+/* Indeterminate state for the header select-all checkbox */
+.row-select-checkbox.header input:indeterminate ~ .checkmark {
+  background-color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.row-select-checkbox.header input:indeterminate ~ .checkmark:after {
+  display: block;
+  left: 2px;
+  top: 4px;
+  width: 6px;
+  height: 0;
+  border: none;
+  border-top: 2px solid white;
+  transform: none;
+}
+
+.row-select-checkbox input:disabled ~ .checkmark {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Subtle highlight for rows that are checked for export */
+.message-row.checked:not(.selected) {
+  background-color: rgba(0, 122, 204, 0.12);
 }
 
 .ws-messages-table th.col-length {
